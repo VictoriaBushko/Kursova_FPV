@@ -21,15 +21,13 @@ class FakeNode:
         return SimpleNamespace(value=value)
 
 
-def test_declares_every_config_field():
+def test_declares_config_and_defaults():
     node = FakeNode()
     declare_config(node)
     expected = set(asdict(MissionConfig())) - {"route"}
     expected |= {"route_dx", "route_dy"}
     assert set(node.declared) == expected
 
-
-def test_defaults_round_trip_to_default_config():
     node = FakeNode()
     declare_config(node)
     assert read_config(node) == MissionConfig()
@@ -54,21 +52,17 @@ def test_overrides_are_applied():
     assert config.unknown_cost == 3.0
 
 
-def test_route_is_built_from_two_arrays():
+def test_route_and_validation():
     node = FakeNode({"route_dx": [1.0, 2.0], "route_dy": [0.5, -0.5]})
     declare_config(node)
     config = read_config(node)
     assert config.route == ((1.0, 0.5), (2.0, -0.5))
 
-
-def test_route_arrays_of_different_length_are_rejected():
     node = FakeNode({"route_dx": [1.0, 2.0], "route_dy": [0.5]})
     declare_config(node)
     with pytest.raises(ValueError):
         read_config(node)
 
-
-def test_invalid_value_is_rejected_by_config_validation():
     node = FakeNode({"variant": "Z"})
     declare_config(node)
     with pytest.raises(ValueError):

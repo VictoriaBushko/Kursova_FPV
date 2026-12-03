@@ -141,14 +141,6 @@ class MissionMetrics:
         }
 
 
-def write_csv(path, rows):
-    with open(path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
-
-
 def append_csv(path, row):
     folder = os.path.dirname(os.fspath(path))
     if folder:

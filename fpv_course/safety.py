@@ -54,17 +54,6 @@ def is_critical(distance, config):
     return distance is not None and distance < config.critical_distance
 
 
-def path_is_clear(grid, path_cells):
-    return all(grid.is_free(row, col) for row, col in path_cells)
-
-
-def first_blocked_index(grid, path_cells):
-    for index, (row, col) in enumerate(path_cells):
-        if not grid.is_free(row, col):
-            return index
-    return None
-
-
 def follow_speed(distance_to_goal, base_speed, config):
     if distance_to_goal <= 0.0:
         return 0.0

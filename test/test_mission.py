@@ -103,7 +103,7 @@ def test_goals_use_sign_and_start_position():
     assert mission.goals == [(2.0, 2.0)]
 
 
-def test_completes_open_room_route():
+def test_completes_route_and_stops_at_goals():
     simulation = Simulation(make_config(), room())
     result = simulation.run(2000)
     assert result.finished
@@ -117,28 +117,29 @@ def test_completes_open_room_route():
     assert metrics.actual_distance_m >= 3.5
     assert metrics.mission_time_s > 0.0
 
-
-def test_speed_never_exceeds_base_speed():
-    simulation = Simulation(make_config(base_speed=0.4), room())
-    simulation.run(2000)
-    assert max(simulation.speeds) <= 0.4 + 1e-9
-    assert max(simulation.speeds) > 0.0
-
-
-def test_zero_command_when_finished():
-    simulation = Simulation(make_config(), room())
-    result = simulation.run(2000)
-    assert result.vx == 0.0
-    assert result.wz == 0.0
-
-
-def test_stops_at_intermediate_goal():
     simulation = Simulation(make_config(), room())
     simulation.run(2000, until=lambda sim: sim.mission.goal_index == 1)
     assert simulation.mission.phase is Phase.HOLDING
     holding = simulation.tick()
     assert holding.vx == 0.0
     assert holding.wz == 0.0
+
+
+def test_commands():
+    simulation = Simulation(make_config(base_speed=0.4), room())
+    simulation.run(2000)
+    assert max(simulation.speeds) <= 0.4 + 1e-9
+    assert max(simulation.speeds) > 0.0
+
+    simulation = Simulation(make_config(), room())
+    result = simulation.run(2000)
+    assert result.vx == 0.0
+    assert result.wz == 0.0
+
+    simulation = Simulation(make_config(), room())
+    simulation.run(2000)
+    again = simulation.tick()
+    assert again.finished
 
 
 def test_route_goes_around_wall_keeping_safe_distance():
@@ -159,7 +160,7 @@ def test_route_goes_around_wall_keeping_safe_distance():
     assert max(y for _, y in positions) > 1.0
 
 
-def test_dynamic_obstacle_triggers_stop_and_replan():
+def test_map_changes():
     grid = room()
     config = make_config(route=((3.0, 0.0),))
     simulation = Simulation(config, grid)
@@ -189,14 +190,12 @@ def test_dynamic_obstacle_triggers_stop_and_replan():
     for x, y in positions:
         assert not (1.8 < x < 2.2 and -1.0 < y < 1.0)
 
-
-def test_unchanged_map_does_not_cause_replan():
     simulation = Simulation(make_config(), room())
     simulation.run(2000)
     assert simulation.mission.metrics.replans == 0
 
 
-def test_critical_front_distance_stops_and_replans():
+def test_replan_triggers():
     simulation = Simulation(make_config(route=((3.0, 0.0),)), room())
     simulation.run(400, until=lambda sim: sim.pose.x > 0.5)
     simulation.front = 0.4
@@ -208,8 +207,6 @@ def test_critical_front_distance_stops_and_replans():
     assert result.finished
     assert simulation.mission.metrics.replans == 1
 
-
-def test_too_many_replans_fails():
     config = make_config(route=((3.0, 0.0),), max_replans=1, stop_hold=0.4)
     simulation = Simulation(config, room())
     simulation.front = 0.4
@@ -217,14 +214,12 @@ def test_too_many_replans_fails():
     assert result.failed == "too_many_replans"
 
 
-def test_missing_map_times_out():
+def test_waiting_for_map_and_transform():
     simulation = Simulation(make_config(map_timeout=1.0), None)
     result = simulation.run(100)
     assert result.failed == "no_map"
     assert simulation.mission.metrics.success is False
 
-
-def test_missing_transform_waits():
     simulation = Simulation(make_config(map_timeout=100.0), room())
     simulation.transform = None
     for _ in range(10):
@@ -233,8 +228,6 @@ def test_missing_transform_waits():
     assert not result.failed
     assert any("Waiting" in event for event in simulation.events)
 
-
-def test_map_arriving_later_starts_mission():
     simulation = Simulation(make_config(map_timeout=100.0), None)
     for _ in range(5):
         simulation.tick()
@@ -243,15 +236,13 @@ def test_map_arriving_later_starts_mission():
     assert result.finished
 
 
-def test_goal_in_obstacle_fails():
+def test_planning_failures():
     grid = room(walls=[(1.0, 3.0, -2.0, 2.0)])
     config = make_config(route=((2.0, 0.0),), safe_distance=0.2)
     simulation = Simulation(config, grid)
     result = simulation.run(50)
     assert result.failed == "goal_blocked"
 
-
-def test_no_path_fails_after_timeout():
     walls = [(-5.0, 5.0, 0.9, 1.1)]
     grid = room(walls=walls)
     config = make_config(route=((0.0, 3.0),), safe_distance=0.2, replan_timeout=2.0)
@@ -261,15 +252,13 @@ def test_no_path_fails_after_timeout():
     assert any("Planning failed" in event for event in simulation.events)
 
 
-def test_goal_outside_known_map_is_planned_with_unknown_free():
+def test_goal_outside_known_map():
     grid = room(size=4.0)
     config = make_config(route=((3.0, 0.0),))
     simulation = Simulation(config, grid)
     result = simulation.run(3000)
     assert result.finished
 
-
-def test_goal_outside_known_map_blocked_when_unknown_blocked():
     grid = room(size=4.0)
     config = make_config(route=((3.0, 0.0),), unknown_blocked=True)
     simulation = Simulation(config, grid)
@@ -277,7 +266,7 @@ def test_goal_outside_known_map_blocked_when_unknown_blocked():
     assert result.failed == "goal_blocked"
 
 
-def test_map_to_odom_offset_is_applied():
+def test_map_to_odom():
     grid = room()
     transform = Transform2D(1.0, 0.5, 0.0)
     config = make_config(route=((2.0, 0.0),))
@@ -287,31 +276,6 @@ def test_map_to_odom_offset_is_applied():
     assert simulation.pose.x == pytest.approx(2.0, abs=0.25)
     assert simulation.pose.y == pytest.approx(0.0, abs=0.25)
 
-
-def test_min_lidar_distance_is_recorded():
-    simulation = Simulation(make_config(), room())
-    simulation.scan = 1.3
-    simulation.tick()
-    simulation.scan = 0.9
-    simulation.tick()
-    assert simulation.mission.metrics.min_lidar_distance_m == pytest.approx(0.9)
-
-
-def test_goal_timeout_fails():
-    config = make_config(route=((3.0, 0.0),), goal_timeout=1.0)
-    simulation = Simulation(config, room())
-    result = simulation.run(200)
-    assert result.failed == "goal_timeout"
-
-
-def test_finished_mission_keeps_returning_finished():
-    simulation = Simulation(make_config(), room())
-    simulation.run(2000)
-    again = simulation.tick()
-    assert again.finished
-
-
-def test_waypoints_follow_map_to_odom_drift():
     grid = room()
     config = make_config(route=((3.0, 0.0),))
     simulation = Simulation(config, grid)
@@ -323,34 +287,66 @@ def test_waypoints_follow_map_to_odom_drift():
     assert metrics.max_point_error_m <= 0.2 + 1e-6
 
 
-def test_finish_marks_success_only_when_landed():
+def test_metrics_are_recorded():
+    simulation = Simulation(make_config(), room())
+    simulation.scan = 1.3
+    simulation.tick()
+    simulation.scan = 0.9
+    simulation.tick()
+    assert simulation.mission.metrics.min_lidar_distance_m == pytest.approx(0.9)
+
+    config = make_config(base_speed=0.4, safe_distance=0.3, experiment="T5a")
+    mission = Mission(config)
+    row = mission.metrics.to_row()
+    assert row["experiment"] == "T5a"
+    assert row["base_speed_mps"] == 0.4
+    assert row["safe_distance_m"] == 0.3
+    assert row["variant"] == "B"
+    assert row["smoothing"] == "converge"
+    assert row["goal_tolerance_m"] == 0.2
+
+
+def test_timeouts():
+    config = make_config(route=((3.0, 0.0),), goal_timeout=1.0)
+    simulation = Simulation(config, room())
+    result = simulation.run(200)
+    assert result.failed == "goal_timeout"
+
+    config = make_config(route=((3.0, 0.0),), mission_timeout=2.0)
+    simulation = Simulation(config, room())
+    result = simulation.run(200)
+    assert result.failed == "mission_timeout"
+
+    config = make_config(route=((3.0, 0.0),), mission_timeout=2.0)
+    mission = Mission(config, started_at=-10.0)
+    result = mission.step(
+        0.0, Pose2D(0.0, 0.0, 0.0), room(), Transform2D(), None, None
+    )
+    assert result.failed == "mission_timeout"
+
+
+def test_finish():
     simulation = Simulation(make_config(), room())
     simulation.run(2000)
     simulation.mission.finish(simulation.now, False)
     assert simulation.mission.metrics.success is False
 
-
-def test_finish_after_failure_is_not_success():
     simulation = Simulation(make_config(map_timeout=1.0), None)
     simulation.run(100)
     simulation.mission.finish(simulation.now, True)
     assert simulation.mission.metrics.success is False
 
-
-def test_mission_time_counts_from_flight_start():
     mission = Mission(make_config(), started_at=-5.0)
     mission.step(0.0, Pose2D(0.0, 0.0, 0.0), room(), Transform2D(), None, None)
     mission.finish(10.0, True)
     assert mission.metrics.mission_time_s == pytest.approx(15.0)
 
 
-def test_missing_pose_fails_with_odometry_lost():
+def test_odometry_failures():
     mission = Mission(make_config())
     result = mission.step(0.0, None, room(), Transform2D(), None, None)
     assert result.failed == "odometry_lost"
 
-
-def test_stale_odometry_fails():
     mission = Mission(make_config(sensor_timeout=2.0))
     result = mission.step(
         0.0,
@@ -364,7 +360,7 @@ def test_stale_odometry_fails():
     assert result.failed == "odometry_lost"
 
 
-def test_stale_lidar_fails():
+def test_lidar_freshness():
     mission = Mission(make_config(sensor_timeout=2.0))
     result = mission.step(
         0.0,
@@ -377,8 +373,6 @@ def test_stale_lidar_fails():
     )
     assert result.failed == "lidar_lost"
 
-
-def test_fresh_sensors_do_not_fail():
     mission = Mission(make_config(sensor_timeout=2.0))
     result = mission.step(
         0.0,
@@ -393,23 +387,7 @@ def test_fresh_sensors_do_not_fail():
     assert not result.failed
 
 
-def test_mission_timeout_fails():
-    config = make_config(route=((3.0, 0.0),), mission_timeout=2.0)
-    simulation = Simulation(config, room())
-    result = simulation.run(200)
-    assert result.failed == "mission_timeout"
-
-
-def test_mission_timeout_counts_from_flight_start():
-    config = make_config(route=((3.0, 0.0),), mission_timeout=2.0)
-    mission = Mission(config, started_at=-10.0)
-    result = mission.step(
-        0.0, Pose2D(0.0, 0.0, 0.0), room(), Transform2D(), None, None
-    )
-    assert result.failed == "mission_timeout"
-
-
-def test_plan_step_flags_new_path_and_publishes_it():
+def test_published_path():
     mission = Mission(make_config(route=((3.0, 0.0),)))
     pose = Pose2D(0.0, 0.0, 0.0)
     first = mission.step(0.0, pose, room(), Transform2D(), None, None)
@@ -420,8 +398,6 @@ def test_plan_step_flags_new_path_and_publishes_it():
     second = mission.step(0.2, pose, room(), Transform2D(), None, None)
     assert not second.new_path
 
-
-def test_published_path_uses_current_transform():
     mission = Mission(make_config(route=((3.0, 0.0),)))
     mission.step(0.0, Pose2D(0.0, 0.0, 0.0), room(), Transform2D(), None, None)
     shifted = mission.path_in_map(Transform2D(1.0, 2.0, 0.0))
@@ -437,7 +413,7 @@ def unknown_band_grid():
     return grid
 
 
-def test_unknown_cells_with_unit_cost_are_crossed():
+def test_unknown_cell_costs():
     config = make_config(route=((4.0, 0.0),), unknown_cost=1.0)
     mission = Mission(config)
     mission.step(
@@ -446,8 +422,6 @@ def test_unknown_cells_with_unit_cost_are_crossed():
     path = mission.path_in_map(Transform2D())
     assert len(path) == 2
 
-
-def test_unknown_cells_with_high_cost_are_avoided():
     config = make_config(route=((4.0, 0.0),), unknown_cost=5.0)
     mission = Mission(config)
     mission.step(
@@ -456,15 +430,3 @@ def test_unknown_cells_with_high_cost_are_avoided():
     path = mission.path_in_map(Transform2D())
     assert len(path) > 2
     assert max(abs(y) for _, y in path) > 1.0
-
-
-def test_metrics_record_experiment_parameters():
-    config = make_config(base_speed=0.4, safe_distance=0.3, experiment="T5a")
-    mission = Mission(config)
-    row = mission.metrics.to_row()
-    assert row["experiment"] == "T5a"
-    assert row["base_speed_mps"] == 0.4
-    assert row["safe_distance_m"] == 0.3
-    assert row["variant"] == "B"
-    assert row["smoothing"] == "converge"
-    assert row["goal_tolerance_m"] == 0.2

@@ -28,89 +28,74 @@ def grid_with(height, width, blocked):
     return GridMap(cells, 0.05, 0.0, 0.0)
 
 
-def test_remove_collinear_straight_line():
+def test_remove_collinear_straight_lines():
     path = [(0, 0), (0, 1), (0, 2), (0, 3)]
     assert remove_collinear(path) == [(0, 0), (0, 3)]
 
-
-def test_remove_collinear_diagonal_line():
     path = [(0, 0), (1, 1), (2, 2), (3, 3)]
     assert remove_collinear(path) == [(0, 0), (3, 3)]
 
 
-def test_remove_collinear_keeps_corners():
+def test_remove_collinear_keeps_points():
     path = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2)]
     assert remove_collinear(path) == [(0, 0), (0, 2), (2, 2)]
 
-
-def test_remove_collinear_short_paths_unchanged():
     assert remove_collinear([]) == []
     assert remove_collinear([(1, 1)]) == [(1, 1)]
     assert remove_collinear([(1, 1), (2, 2)]) == [(1, 1), (2, 2)]
 
-
-def test_remove_collinear_keeps_reversal():
     path = [(0, 0), (0, 2), (0, 1)]
     assert remove_collinear(path) == path
 
-
-def test_remove_collinear_returns_new_list():
     path = [(0, 0), (0, 1)]
     assert remove_collinear(path) is not path
 
 
-def test_line_cells_horizontal():
+def test_line_cells_shapes():
     assert line_cells((2, 0), (2, 3)) == [(2, 0), (2, 1), (2, 2), (2, 3)]
 
-
-def test_line_cells_diagonal():
     assert line_cells((0, 0), (3, 3)) == [(0, 0), (1, 1), (2, 2), (3, 3)]
 
-
-def test_line_cells_single_cell():
     assert line_cells((4, 4), (4, 4)) == [(4, 4)]
 
 
-def test_line_cells_reverse_covers_same_endpoints():
+def test_line_cells_reverse_and_steps():
     cells = line_cells((5, 1), (0, 6))
     assert cells[0] == (5, 1)
     assert cells[-1] == (0, 6)
 
-
-def test_line_cells_steps_are_adjacent():
     for goal in [(7, 2), (2, 9), (-4, 5), (-3, -8)]:
         cells = line_cells((0, 0), goal)
         for (row_a, col_a), (row_b, col_b) in zip(cells, cells[1:]):
             assert max(abs(row_a - row_b), abs(col_a - col_b)) == 1
 
 
-def test_line_of_sight_clear():
+def test_line_of_sight_free():
     assert line_of_sight(open_grid(), (0, 0), (10, 7))
 
+    assert not line_of_sight(open_grid(5, 5), (0, 0), (0, 9))
 
-def test_line_of_sight_blocked_by_obstacle():
+
+def test_line_of_sight_blocked():
     grid = grid_with(12, 12, [(5, 5)])
     assert not line_of_sight(grid, (0, 0), (10, 10))
 
-
-def test_line_of_sight_blocked_by_diagonal_corner():
     grid = grid_with(4, 4, [(0, 1)])
     assert not line_of_sight(grid, (0, 0), (1, 1))
 
 
-def test_line_of_sight_out_of_bounds():
-    assert not line_of_sight(open_grid(5, 5), (0, 0), (0, 9))
-
-
-def test_smooth_once_shortcuts_staircase_in_open_space():
+def test_smooth_once_shortcuts():
     path = [(0, 0), (0, 1), (1, 1), (1, 2), (2, 2), (2, 3), (3, 3)]
     result = smooth_once(open_grid(), path)
     assert result[0] == (0, 0)
     assert result[-1] == (3, 3)
     assert len(result) == 2
 
+    path = [(0, 0), (1, 1)]
+    assert smooth_once(open_grid(), path) == path
 
-def test_smooth_once_keeps_corner_around_wall():
+
+def test_smooth_once_keeps_corner():
     blocked = [(row, 3) for row in range(0, 5)]
     grid = grid_with(8, 8, blocked)
     path = [(0, 0), (1, 1), (2, 2), (3, 2), (4, 2), (5, 2), (5, 3), (5, 4), (4, 4), (3, 5)]
@@ -123,12 +108,7 @@ def test_smooth_once_keeps_corner_around_wall():
         assert line_of_sight(grid, cell_a, cell_b)
 
 
-def test_smooth_once_short_path_unchanged():
-    path = [(0, 0), (1, 1)]
-    assert smooth_once(open_grid(), path) == path
-
-
-def test_smooth_until_converged_is_stable():
+def test_smooth_until_converged_and_none():
     grid = grid_with(15, 15, [(7, col) for col in range(0, 10)])
     result = plan(grid, (0, 0), (14, 0), VARIANTS["B"])
     assert result.found
@@ -136,25 +116,21 @@ def test_smooth_until_converged_is_stable():
     second = smooth_until_converged(grid, first)
     assert first == second
 
-
-def test_smooth_path_none_returns_copy():
     path = [(0, 0), (0, 1), (0, 2)]
     result = smooth_path(open_grid(), path, "none")
     assert result == path
     assert result is not path
 
 
-def test_smooth_path_collinear_mode():
+def test_smooth_path_modes():
     path = [(0, 0), (0, 1), (0, 2), (1, 3)]
     assert smooth_path(open_grid(), path, "collinear") == [(0, 0), (0, 2), (1, 3)]
 
-
-def test_smooth_path_rejects_unknown_mode():
     with pytest.raises(ValueError):
         smooth_path(open_grid(), [(0, 0), (0, 1)], "fast")
 
 
-def test_smooth_path_modes_keep_endpoints_and_visibility():
+def test_smoothing_properties():
     rng = np.random.default_rng(21)
     cells = np.where(rng.random((25, 25)) < 0.15, OCCUPIED, 0)
     cells[0, 0] = 0
@@ -171,8 +147,6 @@ def test_smooth_path_modes_keep_endpoints_and_visibility():
             for cell_a, cell_b in zip(smoothed, smoothed[1:]):
                 assert line_of_sight(grid, cell_a, cell_b)
 
-
-def test_smoothing_never_increases_length():
     rng = np.random.default_rng(8)
     cells = np.where(rng.random((25, 25)) < 0.15, OCCUPIED, 0)
     cells[0, 0] = 0
@@ -186,37 +160,29 @@ def test_smoothing_never_increases_length():
         assert path_length(smooth_path(grid, result.path, mode)) <= base + 1e-9
 
 
-def test_path_length_straight_and_diagonal():
+def test_path_length():
     assert path_length([(0, 0), (0, 4)]) == pytest.approx(4.0)
     assert path_length([(0, 0), (3, 4)]) == pytest.approx(5.0)
     assert path_length([(0, 0), (0, 4)], 0.05) == pytest.approx(0.2)
 
-
-def test_path_length_empty_and_single():
     assert path_length([]) == 0.0
     assert path_length([(1, 1)]) == 0.0
 
 
-def test_count_turns_straight_has_none():
+def test_count_turns():
     assert count_turns([(0, 0), (0, 1), (0, 2), (0, 3)]) == 0
 
-
-def test_count_turns_l_shape():
     assert count_turns([(0, 0), (0, 1), (0, 2), (1, 2), (2, 2)]) == 1
 
-
-def test_count_turns_staircase():
     path = [(0, 0), (0, 1), (1, 1), (1, 2), (2, 2)]
     assert count_turns(path) == 3
 
 
-def test_count_turns_short_paths():
+def test_count_turns_edge_cases():
     assert count_turns([]) == 0
     assert count_turns([(0, 0)]) == 0
     assert count_turns([(0, 0), (1, 1)]) == 0
 
-
-def test_count_turns_after_smoothing_is_not_larger():
     path = [(0, 0), (0, 1), (1, 1), (1, 2), (2, 2), (2, 3), (3, 3)]
     smoothed = smooth_path(open_grid(), path, "converge")
     assert count_turns(smoothed) <= count_turns(path)
@@ -228,19 +194,15 @@ def expensive_band_costs(height=12, width=12):
     return costs
 
 
-def test_segment_cost_without_extra_cost_is_length():
+def test_segment_cost():
     costs = np.ones((10, 10)).tolist()
     assert segment_cost(costs, (0, 0), (0, 5)) == pytest.approx(5.0)
     assert segment_cost(costs, (0, 0), (3, 3)) == pytest.approx(3 * 2 ** 0.5)
 
-
-def test_segment_cost_counts_cell_multipliers():
     costs = np.ones((1, 6))
     costs[0, 3] = 4.0
     assert segment_cost(costs.tolist(), (0, 0), (0, 5)) == pytest.approx(8.0)
 
-
-def test_cost_map_of_ones_gives_same_smoothing():
     grid = grid_with(15, 15, [(7, col) for col in range(0, 10)])
     result = plan(grid, (0, 0), (14, 0), VARIANTS["B"])
     plain = smooth_path(grid, result.path, "converge")
@@ -248,7 +210,7 @@ def test_cost_map_of_ones_gives_same_smoothing():
     assert weighted == plain
 
 
-def test_smoothing_does_not_shortcut_through_expensive_cells():
+def test_smoothing_with_costs():
     grid = open_grid(12, 12)
     costs = expensive_band_costs()
     result = plan(grid, (6, 0), (6, 11), VARIANTS["B"], costs)
@@ -261,8 +223,6 @@ def test_smoothing_does_not_shortcut_through_expensive_cells():
     )
     assert chosen < straight
 
-
-def test_smoothing_with_costs_never_increases_cost():
     rng = np.random.default_rng(17)
     cells = np.where(rng.random((25, 25)) < 0.12, OCCUPIED, 0)
     cells[0, 0] = 0
